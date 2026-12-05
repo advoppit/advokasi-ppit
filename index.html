@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Advokasi PPIT — Sistem Data &amp; Laporan Diaspora Turki</title>
+  <link id="app-favicon" rel="icon" type="image/png" href="data/logo-advokasi.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Newsreader:opsz,wght@6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+  <div id="top-loading-bar" class="top-loading-bar hidden" aria-hidden="true"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title" class="modal-title">Detail</h3>
+        <button type="button" id="modal-close-btn" class="icon-btn" aria-label="Tutup modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Editorial Reader (Bank Solusi) -->
+  <div id="fullscreen-reader" class="fullscreen-reader hidden" role="dialog" aria-modal="true" aria-labelledby="reader-title">
+    <header class="reader-topbar">
+      <button type="button" id="reader-close-btn" class="btn btn-secondary btn-sm">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        <span>Kembali</span>
+      </button>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div id="reader-footer-note" class="reader-topbar-note"></div>
+        <button type="button" id="reader-delete-btn" class="btn btn-danger btn-sm hidden">Hapus Solusi</button>
+      </div>
+    </header>
+    <article class="reader-body">
+      <div id="reader-meta" class="reader-meta"></div>
+      <h1 id="reader-title" class="reader-headline"></h1>
+      <section class="reader-section">
+        <div class="reader-section-label">Ringkasan Kasus</div>
+        <p id="reader-summary" class="reader-prose"></p>
+      </section>
+      <section class="reader-section reader-guide-box">
+        <div class="reader-section-label">Panduan Penyelesaian</div>
+        <div id="reader-guide" class="reader-prose pre-line"></div>
+      </section>
+    </article>
+  </div>
+
+  <!-- Halaman Login Arsitektural -->
+  <section id="login-view" class="login-shell">
+    <div class="login-split-frame">
+      <aside class="login-showcase">
+        <img class="showcase-watermark" data-brand-logo src="data/logo-advokasi.png" alt="" aria-hidden="true">
+        <div class="showcase-top">
+          <div class="showcase-org" data-t="app_org_badge">PERHIMPUNAN PELAJAR INDONESIA TURKI</div>
+          <h1 class="showcase-headline" data-t="login_headline">Menjaga Diaspora Indonesia di Turki.</h1>
+          <p class="showcase-lead" data-t="login_lead">Pusat pencatatan kasus, peta wilayah, dan arsip solusi advokasi PPIT.</p>
+        </div>
+      </aside>
+
+      <div class="login-card">
+        <div class="brand-lockup">
+          <img class="brand-logo-img" data-brand-logo src="data/logo-advokasi.png" alt="Logo Advokasi PPIT">
+          <div>
+            <div class="login-kicker" data-t="login_eyebrow">Portal Pengurus</div>
+            <h2 class="login-title" data-t="login_title">Masuk Sistem Advokasi</h2>
+          </div>
+        </div>
+
+        <p class="login-subtitle" data-t="login_subtitle">Gunakan akun PPI Wilayah atau Admin Pusat.</p>
+
+        <form id="login-form" class="form-stack" onsubmit="event.preventDefault(); return false;">
+          <div class="field-group">
+            <label for="login-username" data-t="login_username_label">Username / Kode Akun</label>
+            <input id="login-username" type="text" autocomplete="username" required>
+          </div>
+          <div class="field-group">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label for="login-password" data-t="login_password_label">Kata Sandi</label>
+              <button type="button" id="forgot-password-btn" class="text-link-btn" style="font-size:0.78rem;" data-t="login_forgot_btn">Lupa Kata Sandi?</button>
+            </div>
+            <div class="password-field-wrap">
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+              <button type="button" id="login-password-toggle" class="pw-eye-btn" aria-label="Tampilkan atau sembunyikan kata sandi" title="Tampilkan kata sandi"></button>
+            </div>
+          </div>
+          <button id="login-submit-btn" type="button" class="btn btn-primary btn-full btn-lg">
+            <span data-t="login_submit_btn">Masuk</span>
+          </button>
+        </form>
+
+        <div id="api-config-box" class="api-config-box">
+          <button type="button" id="toggle-api-config" class="text-link-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>URL Backend GAS</span>
+          </button>
+          <div id="api-config-panel" class="api-config-panel hidden">
+            <div class="inline-input-row">
+              <input id="api-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+              <button type="button" id="save-api-url-btn" class="btn btn-secondary btn-sm">Simpan</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Aplikasi Utama (Desktop Quiet Sidebar + Mobile Bottom Nav) -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Sidebar Desktop -->
+    <aside class="sidebar-rail no-print" aria-label="Navigasi desktop">
+      <div class="sidebar-brand">
+        <img class="brand-logo-img sm" data-brand-logo src="data/logo-advokasi.png" alt="Logo Advokasi PPIT">
+        <div class="sidebar-brand-text">
+          <div class="topbar-title" data-t="app_brand">Advokasi PPIT</div>
+          <div id="user-badge-subtitle-desktop" class="topbar-sub">...</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button type="button" class="side-nav-item active" data-route="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span data-t="nav_dashboard">Dashboard</span>
+        </button>
+        <button type="button" class="side-nav-item" data-route="lapor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          <span data-t="nav_lapor">Lapor</span>
+        </button>
+        <button type="button" class="side-nav-item" data-route="kasus">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span data-t="nav_kasus">Kasus</span>
+        </button>
+        <button type="button" class="side-nav-item" data-route="solusi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span data-t="nav_solusi">Bank Solusi</span>
+        </button>
+        <button type="button" class="side-nav-item" data-route="kolektif">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+          <span data-t="nav_kolektif">Input Banyak Kasus</span>
+        </button>
+        <button type="button" class="side-nav-item" data-route="lpj">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span data-t="nav_lpj">Laporan (LPJ)</span>
+        </button>
+        <button type="button" id="nav-admin-desktop" class="side-nav-item hidden" data-route="admin">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span data-t="nav_admin">Panel Pusat</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" id="desktop-refresh-btn" class="btn sidebar-btn-glass btn-sm btn-full">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <span data-t="btn_refresh">Muat Ulang</span>
+        </button>
+        <button type="button" id="desktop-logout-btn" class="btn sidebar-btn-ghost btn-sm btn-full" data-t="btn_logout">Keluar</button>
+      </div>
+    </aside>
+
+    <!-- Mobile Topbar (Elevated Floating Navy Pill) -->
+    <header class="mobile-topbar no-print">
+      <div class="mobile-topbar-inner">
+        <div class="topbar-brand">
+          <img class="brand-logo-img sm" data-brand-logo src="data/logo-advokasi.png" alt="Logo Advokasi PPIT">
+          <div class="mobile-brand-meta">
+            <div class="topbar-title" data-t="app_brand">Advokasi PPIT</div>
+            <div id="user-badge-subtitle" class="topbar-sub">PPI Turki</div>
+          </div>
+        </div>
+        <button type="button" id="global-refresh-btn" class="mobile-icon-action" aria-label="Muat Ulang Data" title="Muat Ulang Data">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-col">
+      <main id="main-content" class="main-content"></main>
+    </div>
+
+    <!-- Bottom Navigation Mobile -->
+    <nav class="mobile-bottom-nav no-print" aria-label="Navigasi seluler">
+      <button type="button" class="bottom-nav-item active" data-route="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span data-t="nav_dashboard">Dashboard</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-route="lapor">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        <span data-t="nav_lapor">Lapor</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-route="kasus">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span data-t="nav_kasus">Kasus</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-route="solusi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span data-t="nav_solusi">Solusi</span>
+      </button>
+      <button type="button" id="more-menu-trigger" class="bottom-nav-item" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        <span data-t="nav_more">Lainnya</span>
+      </button>
+    </nav>
+
+    <!-- Overflow Drawer Menu Mobile -->
+    <div id="more-drawer-backdrop" class="drawer-backdrop hidden no-print">
+      <div class="drawer-sheet">
+        <div class="drawer-handle"></div>
+        <div class="drawer-header">
+          <strong data-t="nav_more">Lainnya</strong>
+          <button type="button" id="more-drawer-close" class="icon-btn" aria-label="Tutup menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="drawer-list">
+          <button type="button" class="drawer-item" data-route="kolektif">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            <span data-t="nav_kolektif">Input Banyak Kasus</span>
+          </button>
+          <button type="button" class="drawer-item" data-route="lpj">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span data-t="nav_lpj">Laporan (LPJ)</span>
+          </button>
+          <button type="button" id="nav-admin-drawer" class="drawer-item hidden" data-route="admin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span data-t="nav_admin">Panel Pusat</span>
+          </button>
+          <button type="button" id="mobile-logout-btn" class="drawer-item danger">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span data-t="btn_logout">Keluar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" crossorigin=""></script>
+
+  <script src="js/logo.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/views-dashboard.js"></script>
+  <script src="js/views-cases.js"></script>
+  <script src="js/views-admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
