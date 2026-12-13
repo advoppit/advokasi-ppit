@@ -8,7 +8,7 @@ window.AppConfig = {
   STORAGE_DEVICE_ID_KEY: 'ppit_advokasi_device_id',
   STORAGE_EXIT_AT_KEY: 'ppit_advokasi_exit_at',
   STORAGE_ACTIVE_BEAT_KEY: 'ppit_advokasi_active_beat',
-  SESSION_GRACE_MS: 60000,
+  SESSION_GRACE_MS: 600000,
   GEOJSON_PATH: 'data/turkey-atlas.json',
   _memStore: {},
   _cachedDeviceLabel: '',

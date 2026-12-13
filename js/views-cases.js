@@ -9,6 +9,7 @@ window.ViewsCases = {
     urgensi: 'ALL',
     status: 'ALL',
     periode: 'ALL',
+    izinEdit: 'ALL',
     limit: 15,
     offset: 0
   },
@@ -775,7 +776,9 @@ window.ViewsCases = {
       (boot.periods || []).map(function(p) { return { value: p.namaPeriode, label: p.namaPeriode }; })
     );
 
-    var quickMode = f.urgensi === 'Darurat' ? 'DARURAT' : (f.status !== 'ALL' ? f.status : 'ALL');
+    var quickMode = f.izinEdit === 'Menunggu Izin'
+      ? 'IZIN_PUSAT'
+      : (f.urgensi === 'Darurat' ? 'DARURAT' : (f.status !== 'ALL' ? f.status : 'ALL'));
 
     main.innerHTML =
       '<div class="page-header">' +
@@ -783,12 +786,14 @@ window.ViewsCases = {
       '</div>' +
 
       '<div class="card">' +
+        '<div id="cases-izin-alert" class="hidden"></div>' +
         '<div class="quick-pills" id="case-quick-pills">' +
           '<button type="button" class="quick-pill ' + (quickMode === 'ALL' ? 'active' : '') + '" data-qfilter="ALL">Semua</button>' +
           '<button type="button" class="quick-pill ' + (quickMode === 'DARURAT' ? 'active' : '') + '" data-qfilter="DARURAT">Darurat</button>' +
           '<button type="button" class="quick-pill ' + (quickMode === 'Diteruskan ke Pusat' ? 'active' : '') + '" data-qfilter="Diteruskan ke Pusat">Diteruskan ke Pusat</button>' +
           '<button type="button" class="quick-pill ' + (quickMode === 'Sedang Berjalan' ? 'active' : '') + '" data-qfilter="Sedang Berjalan">Berjalan</button>' +
           '<button type="button" class="quick-pill ' + (quickMode === 'Selesai' ? 'active' : '') + '" data-qfilter="Selesai">Selesai</button>' +
+          '<button type="button" class="quick-pill ' + (quickMode === 'IZIN_PUSAT' ? 'active' : '') + '" data-qfilter="IZIN_PUSAT" id="quick-pill-izin">' + (isSuper ? 'Menunggu Izin Wilayah' : 'Permintaan Izin Pusat') + '</button>' +
         '</div>' +
 
         '<div class="filter-bar">' +
@@ -811,9 +816,10 @@ window.ViewsCases = {
       var btn = e.target.closest('[data-qfilter]');
       if (!btn) return;
       var q = btn.getAttribute('data-qfilter');
-      if (q === 'ALL') { f.urgensi = 'ALL'; f.status = 'ALL'; }
-      else if (q === 'DARURAT') { f.urgensi = 'Darurat'; f.status = 'ALL'; }
-      else { f.urgensi = 'ALL'; f.status = q; }
+      if (q === 'ALL') { f.urgensi = 'ALL'; f.status = 'ALL'; f.izinEdit = 'ALL'; }
+      else if (q === 'DARURAT') { f.urgensi = 'Darurat'; f.status = 'ALL'; f.izinEdit = 'ALL'; }
+      else if (q === 'IZIN_PUSAT') { f.izinEdit = 'Menunggu Izin'; f.urgensi = 'ALL'; f.status = 'ALL'; }
+      else { f.urgensi = 'ALL'; f.status = q; f.izinEdit = 'ALL'; }
       f.offset = 0;
       self.renderKasus(false);
     });
@@ -845,6 +851,51 @@ window.ViewsCases = {
       .then(function(data) {
         var box = document.getElementById('cases-table-container');
         if (!box) return;
+        var boot = window.App.bootstrap;
+        var isSuper = boot && boot.user && boot.user.peran === 'SUPER_ADMIN';
+        var pendingIzinCount = Number(data.pendingIzinCount || 0);
+        var izinPill = document.getElementById('quick-pill-izin');
+        if (izinPill) {
+          var baseLbl = isSuper ? 'Menunggu Izin Wilayah' : 'Permintaan Izin Pusat';
+          izinPill.textContent = pendingIzinCount > 0 ? (baseLbl + ' (' + pendingIzinCount + ')') : baseLbl;
+        }
+        var alertEl = document.getElementById('cases-izin-alert');
+        if (alertEl) {
+          if (pendingIzinCount > 0) {
+            alertEl.className = 'izin-alert-banner' + (isSuper ? ' is-central' : '');
+            alertEl.innerHTML =
+              '<div>' +
+                (isSuper
+                  ? ('Terdapat <strong>' + pendingIzinCount + '</strong> usulan perubahan/hapus kasus yang menunggu persetujuan PPI Wilayah.')
+                  : ('Ada <strong>' + pendingIzinCount + '</strong> permintaan izin perubahan/hapus dari PPIT Pusat pada kasus wilayah Anda.')) +
+              '</div>' +
+              (f.izinEdit === 'Menunggu Izin'
+                ? '<button type="button" id="izin-alert-reset-btn" class="btn btn-secondary btn-sm">Tampilkan Semua</button>'
+                : '<button type="button" id="izin-alert-filter-btn" class="btn btn-primary btn-sm">' + (isSuper ? 'Lihat Usulan Menunggu' : 'Tinjau Permintaan') + '</button>');
+            var goFilterBtn = document.getElementById('izin-alert-filter-btn');
+            if (goFilterBtn) {
+              goFilterBtn.addEventListener('click', function() {
+                f.izinEdit = 'Menunggu Izin';
+                f.urgensi = 'ALL';
+                f.status = 'ALL';
+                f.offset = 0;
+                self.renderKasus(false);
+              });
+            }
+            var resetFilterBtn = document.getElementById('izin-alert-reset-btn');
+            if (resetFilterBtn) {
+              resetFilterBtn.addEventListener('click', function() {
+                f.izinEdit = 'ALL';
+                f.offset = 0;
+                self.renderKasus(false);
+              });
+            }
+          } else {
+            alertEl.className = 'hidden';
+            alertEl.innerHTML = '';
+          }
+        }
+
         if (!data.items || data.items.length === 0) {
           box.innerHTML = '<div class="empty-state">' + U.escapeHtml(U.t('kasus_empty', 'Tidak ada kasus yang cocok.')) + '</div>';
           return;
@@ -853,12 +904,23 @@ window.ViewsCases = {
         var btnLabel = U.t('kasus_btn_manage', 'Kelola');
         var rowsHtml = data.items.map(function(item) {
           var isDaruratAktif = item.tingkatUrgensi === 'Darurat' && String(item.statusKasus).indexOf('Selesai') !== 0;
+          var izin = item.izinEditPusat || {};
+          var izinBadgeHtml = '';
+          if (izin.status === 'Menunggu Izin') {
+            izinBadgeHtml = izin.action === 'DELETE'
+              ? '<div><span class="izin-mini-badge is-delete">Usulan Hapus Pusat</span></div>'
+              : '<div><span class="izin-mini-badge is-pending">Usulan Edit Pusat</span></div>';
+          } else if (izin.status === 'Disetujui' && String(item.statusKasus).indexOf('Selesai') !== 0 && item.statusKasus !== 'Diteruskan ke Pusat') {
+            izinBadgeHtml = '<div><span class="izin-mini-badge is-approved">Izin Pusat s/d Selesai</span></div>';
+          } else if (izin.status === 'Ditolak' && isSuper) {
+            izinBadgeHtml = '<div><span class="izin-mini-badge is-rejected">Usulan Ditolak Wilayah</span></div>';
+          }
           return (
             '<tr class="row-clickable ' + (isDaruratAktif ? 'row-darurat' : '') + '" data-ticket="' + U.escapeHtml(item.nomorTiket) + '">' +
               '<td><strong class="mono">' + U.escapeHtml(item.nomorTiket) + '</strong><span class="subline">' + U.escapeHtml(item.tanggalLapor.slice(0, 10)) + ' &bull; ' + U.escapeHtml(item.periode) + '</span></td>' +
               '<td><strong>' + U.escapeHtml(item.namaWilayah) + '</strong><span class="subline">' + U.escapeHtml(item.provinsi) + ' &bull; ' + U.escapeHtml(item.inisialPelapor) + ' (' + U.escapeHtml(item.kategoriDiaspora) + ')</span></td>' +
               '<td><strong>' + U.escapeHtml(item.klasterMasalah) + '</strong><span class="subline">' + U.escapeHtml(item.kronologiSingkat) + '</span></td>' +
-              '<td>' + U.caseStatusPair(item.tingkatUrgensi, item.statusKasus) + '</td>' +
+              '<td>' + U.caseStatusPair(item.tingkatUrgensi, item.statusKasus) + izinBadgeHtml + '</td>' +
               '<td><button type="button" class="btn btn-secondary btn-sm" data-open-ticket="' + U.escapeHtml(item.nomorTiket) + '">' + U.escapeHtml(btnLabel) + '</button></td>' +
             '</tr>'
           );
@@ -913,6 +975,138 @@ window.ViewsCases = {
     var boot = window.App.bootstrap;
     var U = window.AppUtils;
     var currentStatus = String(item.statusKasus).indexOf('Selesai') === 0 ? 'Selesai' : item.statusKasus;
+    var isSuper = String(boot.user.peran || '').toUpperCase() === 'SUPER_ADMIN';
+    var isWilayahOwner = String(boot.user.peran || '').toUpperCase() === 'WILAYAH' && item.kodeWilayah === boot.user.kodeWilayah;
+    var izin = item.izinEditPusat || {};
+    var isPstOrEscalated = item.kodeWilayah === 'PST' || currentStatus === 'Diteruskan ke Pusat';
+    var hasActiveApproval = izin.status === 'Disetujui' && currentStatus !== 'Selesai' && !isPstOrEscalated;
+    var centralCanDirect = isSuper && (isPstOrEscalated || hasActiveApproval);
+    var centralNeedsRequest = isSuper && !centralCanDirect;
+
+    // Jika Pusat punya usulan UPDATE tertunda, pra-isi form sesuai usulan tersebut agar bisa ditinjau/diubah ulang
+    var hasPendingUpdate = isSuper && centralNeedsRequest && izin.status === 'Menunggu Izin' && izin.action === 'UPDATE' && izin.changes;
+    var initUrgensi = hasPendingUpdate ? izin.changes.tingkatUrgensi : item.tingkatUrgensi;
+    var initStatus = hasPendingUpdate ? izin.changes.statusKasus : currentStatus;
+    var initLangkah = hasPendingUpdate ? izin.changes.langkahPenyelesaian : item.langkahPenyelesaian;
+    var initAjukan = hasPendingUpdate
+      ? Boolean(izin.changes.ajukanBankSolusi)
+      : (item.statusBankSolusi === 'Menunggu Validasi' || item.statusBankSolusi === 'Menunggu Persetujuan');
+
+    var permissionSectionHtml = '';
+    if (isSuper) {
+      if (centralNeedsRequest) {
+        if (izin.status === 'Menunggu Izin') {
+          var pendingDesc = izin.action === 'DELETE'
+            ? 'Pengajuan <strong>HAPUS KASUS</strong> sedang menunggu persetujuan <strong>' + U.escapeHtml(item.namaWilayah) + '</strong>.'
+            : 'Usulan perubahan sedang menunggu persetujuan <strong>' + U.escapeHtml(item.namaWilayah) + '</strong> (diajukan ' + U.escapeHtml(izin.requestedAt || '') + '). Anda masih dapat memperbarui isi usulan lalu simpan ulang, atau membatalkannya.';
+          permissionSectionHtml =
+            '<div class="izin-flow-box is-waiting">' +
+              '<div>' + pendingDesc + '</div>' +
+              (izin.reason ? '<div style="margin-top:4px;"><em>Alasan Anda: ' + U.escapeHtml(izin.reason) + '</em></div>' : '') +
+              '<div style="margin-top:8px;"><button type="button" id="modal-cancel-request-btn" class="btn btn-secondary btn-sm">Batalkan Pengajuan</button></div>' +
+            '</div>';
+        } else if (izin.status === 'Ditolak') {
+          permissionSectionHtml =
+            '<div class="izin-flow-box is-rejected">' +
+              '<strong>Usulan terakhir ditolak</strong> oleh ' + U.escapeHtml(izin.rejectedBy || item.namaWilayah) +
+              (izin.reason ? ' dengan alasan: "' + U.escapeHtml(izin.reason) + '"' : '.') +
+              ' Anda tetap dapat mengisi perubahan di bawah untuk mengajukan ulang.' +
+            '</div>';
+        } else {
+          permissionSectionHtml =
+            '<div class="izin-flow-box">' +
+              'Kasus ini milik <strong>' + U.escapeHtml(item.namaWilayah) + '</strong> dan belum berstatus <strong>Diteruskan ke Pusat</strong>. ' +
+              'Form edit &amp; tombol Hapus tetap bisa diisi, namun perubahan/penghapusan akan dikirim sebagai <strong>permintaan izin beserta detail perubahan</strong> ke ' + U.escapeHtml(item.namaWilayah) + '. Jika disetujui, izin berlaku hingga kasus berstatus <strong>Selesai</strong>.' +
+            '</div>';
+        }
+      } else if (hasActiveApproval) {
+        permissionSectionHtml =
+          '<div class="izin-flow-box is-direct">' +
+            'Izin edit dari <strong>' + U.escapeHtml(item.namaWilayah) + '</strong> aktif hingga status kasus <strong>Selesai</strong>' +
+            (izin.approvedBy ? ' (disetujui ' + U.escapeHtml(izin.approvedBy) + ').' : '.') +
+          '</div>';
+      } else {
+        permissionSectionHtml =
+          '<div class="izin-flow-box is-neutral">' +
+            (item.kodeWilayah === 'PST'
+              ? 'Kasus <strong>Non-PPIT (PST)</strong> — Akun Pusat memiliki akses edit &amp; hapus langsung.'
+              : 'Kasus berstatus <strong>Diteruskan ke Pusat</strong> — Akun Pusat memiliki akses edit &amp; hapus langsung tanpa izin wilayah.') +
+          '</div>';
+      }
+    } else if (isWilayahOwner) {
+      if (izin.status === 'Menunggu Izin') {
+        var reqIsDelete = izin.action === 'DELETE';
+        var diffHtml = '';
+        if (reqIsDelete) {
+          diffHtml =
+            '<div class="izin-diff-row" style="border-color:#fca5a5;">' +
+              '<div class="izin-diff-label" style="color:#991b1b;">Tindakan yang Diajukan Pusat</div>' +
+              '<div style="color:#991b1b;font-weight:700;">HAPUS PERMANEN KASUS ' + U.escapeHtml(item.nomorTiket) + '</div>' +
+            '</div>';
+        } else {
+          var ch = izin.changes || {};
+          var pv = izin.prev || {};
+          var diffRows = [];
+          if (ch.tingkatUrgensi && ch.tingkatUrgensi !== (pv.tingkatUrgensi || item.tingkatUrgensi)) {
+            diffRows.push(
+              '<div class="izin-diff-row"><div class="izin-diff-label">Tingkat Prioritas</div>' +
+              '<div class="izin-diff-vals"><span class="izin-diff-old">' + U.escapeHtml(pv.tingkatUrgensi || item.tingkatUrgensi) + '</span>' +
+              '<span class="izin-diff-arrow">&rarr;</span><span class="izin-diff-new">' + U.escapeHtml(ch.tingkatUrgensi) + '</span></div></div>'
+            );
+          }
+          if (ch.statusKasus && ch.statusKasus !== (pv.statusKasus || currentStatus)) {
+            diffRows.push(
+              '<div class="izin-diff-row"><div class="izin-diff-label">Status Kasus</div>' +
+              '<div class="izin-diff-vals"><span class="izin-diff-old">' + U.escapeHtml(pv.statusKasus || currentStatus) + '</span>' +
+              '<span class="izin-diff-arrow">&rarr;</span><span class="izin-diff-new">' + U.escapeHtml(ch.statusKasus) + '</span></div></div>'
+            );
+          }
+          if ((ch.langkahPenyelesaian || '') !== (pv.langkahPenyelesaian || item.langkahPenyelesaian || '')) {
+            diffRows.push(
+              '<div class="izin-diff-row"><div class="izin-diff-label">Cara Penanganan</div>' +
+              '<div class="izin-diff-vals"><span class="izin-diff-old">' + U.escapeHtml(pv.langkahPenyelesaian || item.langkahPenyelesaian || '(kosong)') + '</span>' +
+              '<span class="izin-diff-arrow">&rarr;</span><span class="izin-diff-new">' + U.escapeHtml(ch.langkahPenyelesaian || '(kosong)') + '</span></div></div>'
+            );
+          }
+          var pvAjukan = (pv.statusBankSolusi === 'Menunggu Validasi' || pv.statusBankSolusi === 'Menunggu Persetujuan');
+          if (Boolean(ch.ajukanBankSolusi) !== pvAjukan) {
+            diffRows.push(
+              '<div class="izin-diff-row"><div class="izin-diff-label">Usulkan ke Bank Solusi</div>' +
+              '<div class="izin-diff-vals"><span class="izin-diff-old">' + (pvAjukan ? 'Ya' : 'Tidak') + '</span>' +
+              '<span class="izin-diff-arrow">&rarr;</span><span class="izin-diff-new">' + (ch.ajukanBankSolusi ? 'Ya' : 'Tidak') + '</span></div></div>'
+            );
+          }
+          diffHtml = '<div class="izin-diff-list">' + (diffRows.join('') || '<div class="izin-diff-row">Tidak ada perbedaan kolom utama.</div>') + '</div>';
+        }
+        var expiryExplain = reqIsDelete
+          ? 'Jika diizinkan, kasus ini akan langsung dihapus permanen.'
+          : ((izin.changes && izin.changes.statusKasus === 'Selesai')
+            ? 'Jika diizinkan, perubahan langsung diterapkan dan izin otomatis berakhir karena status kasus menjadi Selesai.'
+            : 'Jika diizinkan, perubahan langsung diterapkan dan Pusat memiliki izin edit lanjutan hingga kasus berstatus Selesai.');
+
+        permissionSectionHtml =
+          '<div class="izin-review-card ' + (reqIsDelete ? 'is-delete-req' : '') + '">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<strong style="color:var(--ink-strong);font-size:0.9rem;">Permintaan Izin dari PPIT Pusat</strong>' +
+              '<span class="mono" style="font-size:0.75rem;color:var(--ink-muted);">' + U.escapeHtml(izin.requestedBy || 'admin_pusat') + ' &bull; ' + U.escapeHtml(izin.requestedAt || '') + '</span>' +
+            '</div>' +
+            (izin.reason ? '<div style="font-size:0.82rem;"><strong>Catatan Pusat:</strong> ' + U.escapeHtml(izin.reason) + '</div>' : '') +
+            diffHtml +
+            '<div style="font-size:0.78rem;color:var(--ink-secondary);">' + expiryExplain + '</div>' +
+            '<input id="modal-reject-reason" type="text" placeholder="Alasan penolakan (opsional jika ditolak)..." style="padding:7px 10px;border:1px solid var(--border-strong);border-radius:7px;background:#fff;font-size:0.82rem;">' +
+            '<div class="izin-review-actions">' +
+              '<button type="button" id="modal-approve-req-btn" class="btn ' + (reqIsDelete ? 'btn-danger' : 'btn-primary') + ' btn-sm">' + (reqIsDelete ? 'Izinkan &amp; Hapus Kasus' : 'Izinkan &amp; Terapkan Perubahan') + '</button>' +
+              '<button type="button" id="modal-reject-req-btn" class="btn btn-secondary btn-sm">Tolak Permintaan</button>' +
+            '</div>' +
+          '</div>';
+      } else if (hasActiveApproval) {
+        permissionSectionHtml =
+          '<div class="izin-flow-box is-direct" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">' +
+            '<span>PPIT Pusat saat ini memiliki izin edit pada kasus ini sampai status kasus <strong>Selesai</strong>.</span>' +
+            '<button type="button" id="modal-revoke-req-btn" class="btn btn-secondary btn-sm">Cabut Izin Pusat</button>' +
+          '</div>';
+      }
+    }
 
     var bodyHtml =
       '<div class="form-stack">' +
@@ -924,38 +1118,168 @@ window.ViewsCases = {
         '<div style="font-size:0.84rem;color:var(--ink-muted);">' +
           '<strong>' + U.escapeHtml(item.namaWilayah) + '</strong> (' + U.escapeHtml(item.provinsi) + ') &bull; ' + U.escapeHtml(item.inisialPelapor) + ' (' + U.escapeHtml(item.kategoriDiaspora) + ') &bull; ' + U.escapeHtml(item.klasterMasalah) +
         '</div>' +
+        permissionSectionHtml +
         '<div class="solusi-box"><strong>Cerita Kejadian:</strong><br>' + U.escapeHtml(item.kronologiSingkat) + '</div>' +
         '<div class="form-grid-2">' +
           '<div class="field-group">' +
             '<label for="modal-case-urgensi">Tingkat Prioritas</label>' +
-            '<select id="modal-case-urgensi">' + U.buildOptions(boot.taxonomy.tingkatUrgensi, item.tingkatUrgensi) + '</select>' +
+            '<select id="modal-case-urgensi">' + U.buildOptions(boot.taxonomy.tingkatUrgensi, initUrgensi) + '</select>' +
           '</div>' +
           '<div class="field-group">' +
             '<label for="modal-case-status">Status Kasus</label>' +
-            '<select id="modal-case-status">' + U.buildOptions(boot.taxonomy.statusKasus, currentStatus) + '</select>' +
+            '<select id="modal-case-status">' + U.buildOptions(boot.taxonomy.statusKasus, initStatus) + '</select>' +
           '</div>' +
         '</div>' +
         '<div class="field-group">' +
           '<label for="modal-case-langkah">Cara Penanganan</label>' +
-          '<textarea id="modal-case-langkah" rows="3" placeholder="Wajib diisi jika status Selesai...">' + U.escapeHtml(item.langkahPenyelesaian) + '</textarea>' +
+          '<textarea id="modal-case-langkah" rows="3" placeholder="Wajib diisi jika status Selesai...">' + U.escapeHtml(initLangkah) + '</textarea>' +
         '</div>' +
+        (centralNeedsRequest
+          ? '<div class="field-group">' +
+              '<label for="modal-case-request-reason">Alasan Perubahan / Penghapusan untuk Wilayah (Opsional)</label>' +
+              '<input id="modal-case-request-reason" type="text" placeholder="Contoh: Penyesuaian status setelah koordinasi..." value="' + U.escapeHtml(izin.status === 'Menunggu Izin' ? (izin.reason || '') : '') + '">' +
+            '</div>'
+          : '') +
         (item.statusBankSolusi !== 'Terbit'
-          ? '<label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;"><input id="modal-case-ajukan" type="checkbox" ' + ((item.statusBankSolusi === 'Menunggu Validasi' || item.statusBankSolusi === 'Menunggu Persetujuan') ? 'checked' : '') + '> Usulkan ke Bank Solusi</label>'
+          ? '<label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;"><input id="modal-case-ajukan" type="checkbox" ' + (initAjukan ? 'checked' : '') + '> Usulkan ke Bank Solusi</label>'
           : '<div class="badge badge-selesai">Sudah ada di Bank Solusi</div>') +
       '</div>';
 
-    var isSuper = String(boot.user.peran || '').toUpperCase() === 'SUPER_ADMIN';
     var canDelete = isSuper || item.kodeWilayah === boot.user.kodeWilayah;
+    var saveBtnLabel = centralNeedsRequest ? 'Ajukan Perubahan ke Wilayah' : 'Simpan';
+    var deleteBtnLabel = centralNeedsRequest ? 'Ajukan Hapus Kasus' : 'Hapus Kasus';
 
     var footerHtml =
-      (canDelete ? '<button type="button" id="modal-delete-case-btn" class="btn btn-danger" style="margin-right:auto;">Hapus Kasus</button>' : '') +
+      (canDelete ? '<button type="button" id="modal-delete-case-btn" class="btn btn-danger" style="margin-right:auto;">' + deleteBtnLabel + '</button>' : '') +
       '<button type="button" id="modal-cancel-btn" class="btn btn-secondary">Tutup</button>' +
-      '<button type="button" id="modal-save-case-btn" class="btn btn-primary">Simpan</button>';
+      '<button type="button" id="modal-save-case-btn" class="btn btn-primary">' + saveBtnLabel + '</button>';
 
     U.openModal(item.nomorTiket, bodyHtml, footerHtml);
 
+    var cancelReqBtn = document.getElementById('modal-cancel-request-btn');
+    if (cancelReqBtn) {
+      cancelReqBtn.addEventListener('click', function() {
+        cancelReqBtn.disabled = true;
+        cancelReqBtn.textContent = 'Membatalkan...';
+        window.AppApi.call('cancelCentralChangeRequest', { nomorTiket: item.nomorTiket })
+          .then(function() {
+            window.AppApi.invalidateCache(['cases:']);
+            U.closeModal();
+            U.showToast('Pengajuan perubahan dibatalkan.', 'success');
+            self.fetchAndRenderCases(true);
+          })
+          .catch(function(err) {
+            U.showToast(err.message, 'error');
+            cancelReqBtn.disabled = false;
+            cancelReqBtn.textContent = 'Batalkan Pengajuan';
+          });
+      });
+    }
+
+    var approveReqBtn = document.getElementById('modal-approve-req-btn');
+    if (approveReqBtn) {
+      approveReqBtn.addEventListener('click', function() {
+        approveReqBtn.disabled = true;
+        var rejectBtn = document.getElementById('modal-reject-req-btn');
+        if (rejectBtn) rejectBtn.disabled = true;
+        approveReqBtn.textContent = 'Memproses...';
+        window.AppApi.call('respondCentralChangeRequest', { nomorTiket: item.nomorTiket, decision: 'setujui' })
+          .then(function(res) {
+            window.AppApi.invalidateCache(['dashboard:', 'cases:', 'pending', 'lpj:', 'ticket:']);
+            U.closeModal();
+            U.showToast((res && res.message) ? res.message : 'Permintaan Pusat disetujui & diterapkan.', 'success');
+            self.fetchAndRenderCases(true);
+          })
+          .catch(function(err) {
+            U.showToast(err.message, 'error');
+            approveReqBtn.disabled = false;
+            if (rejectBtn) rejectBtn.disabled = false;
+            approveReqBtn.textContent = (izin.action === 'DELETE') ? 'Izinkan & Hapus Kasus' : 'Izinkan & Terapkan Perubahan';
+          });
+      });
+    }
+
+    var rejectReqBtn = document.getElementById('modal-reject-req-btn');
+    if (rejectReqBtn) {
+      rejectReqBtn.addEventListener('click', function() {
+        var reasonInput = document.getElementById('modal-reject-reason');
+        var reasonText = reasonInput ? reasonInput.value.trim() : '';
+        rejectReqBtn.disabled = true;
+        if (approveReqBtn) approveReqBtn.disabled = true;
+        rejectReqBtn.textContent = 'Menolak...';
+        window.AppApi.call('respondCentralChangeRequest', { nomorTiket: item.nomorTiket, decision: 'tolak', reason: reasonText })
+          .then(function(res) {
+            window.AppApi.invalidateCache(['cases:']);
+            U.closeModal();
+            U.showToast((res && res.message) ? res.message : 'Permintaan Pusat ditolak.', 'success');
+            self.fetchAndRenderCases(true);
+          })
+          .catch(function(err) {
+            U.showToast(err.message, 'error');
+            rejectReqBtn.disabled = false;
+            if (approveReqBtn) approveReqBtn.disabled = false;
+            rejectReqBtn.textContent = 'Tolak Permintaan';
+          });
+      });
+    }
+
+    var revokeReqBtn = document.getElementById('modal-revoke-req-btn');
+    if (revokeReqBtn) {
+      revokeReqBtn.addEventListener('click', function() {
+        revokeReqBtn.disabled = true;
+        revokeReqBtn.textContent = 'Mencabut...';
+        window.AppApi.call('respondCentralChangeRequest', { nomorTiket: item.nomorTiket, decision: 'cabut' })
+          .then(function(res) {
+            window.AppApi.invalidateCache(['cases:']);
+            U.closeModal();
+            U.showToast((res && res.message) ? res.message : 'Izin edit Pusat dicabut.', 'success');
+            self.fetchAndRenderCases(true);
+          })
+          .catch(function(err) {
+            U.showToast(err.message, 'error');
+            revokeReqBtn.disabled = false;
+            revokeReqBtn.textContent = 'Cabut Izin Pusat';
+          });
+      });
+    }
+
     if (canDelete) {
       document.getElementById('modal-delete-case-btn').addEventListener('click', function() {
+        var reasonEl = document.getElementById('modal-case-request-reason');
+        var reasonVal = reasonEl ? reasonEl.value.trim() : '';
+        if (centralNeedsRequest) {
+          U.openConfirmModal(
+            'Ajukan Hapus Kasus ' + item.nomorTiket,
+            'Kasus ini milik ' + item.namaWilayah + ' dan belum diteruskan ke Pusat. Kirim permintaan izin hapus ke ' + item.namaWilayah + '? Kasus baru akan terhapus setelah disetujui.',
+            'Ya, Kirim Izin Hapus',
+            function(confirmBtn) {
+              if (confirmBtn) {
+                confirmBtn.disabled = true;
+                confirmBtn.textContent = 'Mengirim...';
+              }
+              window.AppApi.call('submitCentralChangeRequest', {
+                nomorTiket: item.nomorTiket,
+                actionType: 'DELETE',
+                reason: reasonVal
+              })
+                .then(function() {
+                  window.AppApi.invalidateCache(['cases:']);
+                  U.closeModal();
+                  U.showToast('Permintaan hapus kasus dikirim ke ' + item.namaWilayah + '.', 'success');
+                  self.fetchAndRenderCases(true);
+                })
+                .catch(function(err) {
+                  U.showToast(err.message, 'error');
+                  if (confirmBtn) {
+                    confirmBtn.disabled = false;
+                    confirmBtn.textContent = 'Ya, Kirim Izin Hapus';
+                  }
+                });
+            }
+          );
+          return;
+        }
+
         var extraNote = item.statusBankSolusi === 'Terbit'
           ? ' (Panduan yang sudah terbit di Bank Solusi tetap tersimpan mandiri).'
           : '';
@@ -991,9 +1315,10 @@ window.ViewsCases = {
     document.getElementById('modal-save-case-btn').addEventListener('click', function() {
       var btn = document.getElementById('modal-save-case-btn');
       btn.disabled = true;
-      btn.textContent = 'Menyimpan...';
+      btn.textContent = centralNeedsRequest ? 'Mengirim Usulan...' : 'Menyimpan...';
 
       var ajukanEl = document.getElementById('modal-case-ajukan');
+      var reasonEl = document.getElementById('modal-case-request-reason');
       var payload = {
         nomorTiket: item.nomorTiket,
         tingkatUrgensi: document.getElementById('modal-case-urgensi').value,
@@ -1002,11 +1327,34 @@ window.ViewsCases = {
         ajukanBankSolusi: ajukanEl ? ajukanEl.checked : false
       };
 
+      if (centralNeedsRequest) {
+        payload.actionType = 'UPDATE';
+        payload.reason = reasonEl ? reasonEl.value.trim() : '';
+        window.AppApi.call('submitCentralChangeRequest', payload)
+          .then(function() {
+            window.AppApi.invalidateCache(['cases:']);
+            U.closeModal();
+            U.showToast('Usulan perubahan dikirim ke ' + item.namaWilayah + ' untuk disetujui.', 'success');
+            self.fetchAndRenderCases(true);
+          })
+          .catch(function(err) {
+            U.showToast(err.message, 'error');
+          })
+          .finally(function() {
+            if (document.getElementById('modal-save-case-btn')) {
+              btn.disabled = false;
+              btn.textContent = saveBtnLabel;
+            }
+          });
+        return;
+      }
+
       window.AppApi.call('updateCase', payload)
-        .then(function() {
+        .then(function(res) {
           window.AppApi.invalidateCache(['dashboard:', 'cases:', 'pending', 'lpj:']);
           U.closeModal();
-          U.showToast('Kasus diperbarui.', 'success');
+          var msg = 'Kasus diperbarui.' + (res && res.message ? (' ' + res.message) : '');
+          U.showToast(msg, 'success');
           self.fetchAndRenderCases(true);
         })
         .catch(function(err) {
@@ -1015,7 +1363,7 @@ window.ViewsCases = {
         .finally(function() {
           if (document.getElementById('modal-save-case-btn')) {
             btn.disabled = false;
-            btn.textContent = 'Simpan';
+            btn.textContent = saveBtnLabel;
           }
         });
     });

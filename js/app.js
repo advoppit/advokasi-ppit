@@ -94,7 +94,7 @@ window.App = {
 
     window.AppUtils.bindPasswordToggle('login-password', 'login-password-toggle');
 
-    // Catat waktu keluar halaman untuk grace period 1 menit; auto-logout jika > 1 menit
+    // Catat waktu keluar halaman untuk grace period 10 menit; auto-logout jika > 10 menit
     window.addEventListener('pagehide', function() {
       self.stopSessionHeartbeat();
       if (window.AppApi.getToken()) {
@@ -105,7 +105,7 @@ window.App = {
       if (e && e.persisted && window.AppApi.getToken()) {
         var exitAt = parseInt(window.AppConfig.readStorage(window.AppConfig.STORAGE_EXIT_AT_KEY) || '0', 10);
         if (exitAt > 0 && (Date.now() - exitAt) > window.AppConfig.SESSION_GRACE_MS) {
-          self.forceLogout('Waktu tunggu 1 menit habis. Silakan login kembali.');
+          self.forceLogout('Waktu tunggu 10 menit habis. Silakan login kembali.');
         } else {
           window.AppConfig.writeStorage(window.AppConfig.STORAGE_EXIT_AT_KEY, '');
           self.startSessionHeartbeat();
@@ -120,7 +120,7 @@ window.App = {
         var exitAt = parseInt(window.AppConfig.readStorage(window.AppConfig.STORAGE_EXIT_AT_KEY) || '0', 10);
         window.AppConfig.writeStorage(window.AppConfig.STORAGE_EXIT_AT_KEY, '');
         if (exitAt > 0 && (Date.now() - exitAt) > window.AppConfig.SESSION_GRACE_MS) {
-          self.forceLogout('Sesi berakhir karena keluar lebih dari 1 menit. Silakan login kembali.');
+          self.forceLogout('Sesi berakhir karena keluar lebih dari 10 menit. Silakan login kembali.');
         } else {
           window.AppConfig.writeStorage(window.AppConfig.STORAGE_ACTIVE_BEAT_KEY, String(Date.now()));
           window.AppApi.call('pingSession', {}, { silent: true }).catch(function() {});
@@ -493,6 +493,11 @@ window.App = {
     window.AppConfig.writeStorage(window.AppConfig.STORAGE_EXIT_AT_KEY, '');
     window.AppConfig.writeStorage(window.AppConfig.STORAGE_ACTIVE_BEAT_KEY, '');
     window.AppApi.invalidateCache();
+    if (window.ViewsCases && window.ViewsCases.caseFilters) {
+      window.ViewsCases.caseFilters.wilayah = 'ALL';
+      window.ViewsCases.caseFilters.izinEdit = 'ALL';
+      window.ViewsCases.caseFilters.offset = 0;
+    }
     this.bootstrap = null;
     this.closeDrawer();
     this.showLogin();
